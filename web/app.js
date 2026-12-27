@@ -2846,6 +2846,102 @@
     });
   }
 
+  // ---------- 播放器鼠标 / 键盘快捷键 ----------
+  // 桌面浏览器（非原生 WebView）：视频画面左键 = 后退 15 秒，右键 = 快进 15 秒，
+  // 空格 = 播放/暂停。不拦截浏览器原生 <video controls> 底部控制条区域
+  // （播放按钮、进度条、音量仍由原生控件处理），也不作用于原生触控模式。
+  if (!NATIVE) {
+    const playerBox = document.querySelector('.video-box');
+    const rawVideoEl = $('video');
+    const CONTROL_BAR_GUARD_PX = 56;
+    let lastPointerType = 'mouse';
+    document.addEventListener('pointerdown', (e) => {
+      lastPointerType = e.pointerType || 'mouse';
+    }, true);
+
+    const canHandleVideoClick = (e) => {
+      if (playerEl.hidden || !playerBox) return false;
+      if (e.target !== rawVideoEl && e.target !== playerBox) return false;
+      if (!$('pUnsupported').hidden) return false;
+      const rect = playerBox.getBoundingClientRect();
+      if (rect.height <= 0) return false;
+      // 底部约 56px 是原生控制条：让原生控件自己处理进度条/播放键点击。
+      if (e.clientY >= rect.bottom - CONTROL_BAR_GUARD_PX) return false;
+      return true;
+    };
+
+    const seekBy = (deltaSeconds) => {
+      const duration = Number(videoEl.duration);
+      const current = Number(videoEl.currentTime) || 0;
+      if (!Number.isFinite(duration) || duration <= 0) {
+        toast('视频尚未加载完成', 1000);
+        return;
+      }
+      const next = Math.max(0, Math.min(duration, current + deltaSeconds));
+      if (Math.abs(next - current) < 0.05) {
+        toast(deltaSeconds < 0 ? '已经到开头' : '已经到结尾', 900);
+        return;
+      }
+      try {
+        videoEl.currentTime = next;
+      } catch {
+        return;
+      }
+      toast(deltaSeconds < 0 ? '⏪ 后退 15 秒' : '⏩ 快进 15 秒', 900);
+    };
+
+    if (playerBox) {
+      playerBox.addEventListener('click', (e) => {
+        if (e.button !== 0 || e.detail === 0) return;
+        if (lastPointerType !== 'mouse') return;
+        if (!canHandleVideoClick(e)) return;
+        // 必须阻止默认行为：Chrome 原生 <video controls> 会把左键点击当作播放/暂停。
+        e.preventDefault();
+        seekBy(-15);
+      });
+
+      playerBox.addEventListener('contextmenu', (e) => {
+        if (e.button !== 2) return;
+        if (lastPointerType !== 'mouse') return;
+        if (!canHandleVideoClick(e)) return;
+        e.preventDefault();
+        seekBy(15);
+      });
+    }
+
+    const isEditable = (el) => {
+      if (!el || !(el instanceof Element)) return false;
+      if (el.isContentEditable) return true;
+      return Boolean(el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
+    };
+    const otherModalOpen = () => {
+      for (const id of ['dlModal', 'libModal', 'dlProgModal', 'keyModal', 'shareModal']) {
+        const m = $(id);
+        if (m && !m.hidden) return true;
+      }
+      return false;
+    };
+    const togglePlayback = () => {
+      if (videoEl.paused || videoEl.ended) {
+        if (videoEl.ended) { try { videoEl.currentTime = 0; } catch { /* ignore */ } }
+        const p = videoEl.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } else {
+        videoEl.pause();
+      }
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'Space' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (playerEl.hidden) return;
+      if (!$('pUnsupported').hidden) return;
+      if (isEditable(e.target) || isEditable(document.activeElement)) return;
+      if (otherModalOpen()) return;
+      e.preventDefault();
+      togglePlayback();
+    }, true);
+  }
+
   // ---------- 网页全屏 ----------
   // 只把播放器卡片铺满浏览器视口，不调用 requestFullscreen()。
   // 原因：原生全屏会隐藏标签栏、且系统 Esc 直接退出全屏（我们的 Esc 还要
