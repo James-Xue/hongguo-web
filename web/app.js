@@ -2940,11 +2940,32 @@
       e.preventDefault();
       togglePlayback();
     }, true);
+
+    const isInteractiveControl = (el) => {
+      if (!el || !(el instanceof Element)) return false;
+      return Boolean(el.closest('button, a, input, textarea, select, summary, [role="button"], [contenteditable="true"], [contenteditable=""]'));
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+      if (e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (playerEl.hidden) return;
+      if (!$('pUnsupported').hidden) return;
+      if (isInteractiveControl(e.target) || isInteractiveControl(document.activeElement)) return;
+      if (otherModalOpen()) return;
+      for (const id of ['pMakerPop', 'pInfoPop', 'pEpCard', 'seasonCard']) {
+        const el = $(id);
+        if (el && !el.hidden) return;
+      }
+      e.preventDefault();
+      // Enter = 切换现有「网页全屏」（.ve-full）；全屏后 Esc 先退出全屏，再按才退出播放器。
+      setVeFull(!playerEl.classList.contains('ve-full'));
+    }, true);
   }
 
-  // Esc = 退出当前播放器，回到下方选剧页面；若选集卡片/简介气泡/其它弹层正开着，
-  // 第一下 Esc 仍先关那一层（沿用原有 Escape 逻辑），再按一下才退出播放器。
-  // 用捕获阶段在原有各 Escape 监听器之前判断「是否还有上层浮层」。
+  // Esc 分层退出：浮层（选集卡片/简介气泡/其它弹层）→ 网页全屏 → 退出播放器回到选剧页面。
+  // 用捕获阶段在原有各 Escape 监听器之前判断「是否还有上层浮层」；若正开着，
+  // 交给已有的 Escape 处理关闭该浮层；否则若处于网页全屏，先退出全屏；
+  // 最后才关闭播放器（pClose 完整清理并回到下方选剧页面）。
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' && e.key !== 'Esc') return;
     if (e.repeat || e.isComposing) return;
@@ -2955,6 +2976,10 @@
     }
     e.preventDefault();
     e.stopPropagation();
+    if (playerEl.classList.contains('ve-full')) {
+      setVeFull(false);
+      return;
+    }
     $('pClose').click();
   }, true);
 
