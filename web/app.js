@@ -2942,6 +2942,22 @@
     }, true);
   }
 
+  // Esc = 退出当前播放器，回到下方选剧页面；若选集卡片/简介气泡/其它弹层正开着，
+  // 第一下 Esc 仍先关那一层（沿用原有 Escape 逻辑），再按一下才退出播放器。
+  // 用捕获阶段在原有各 Escape 监听器之前判断「是否还有上层浮层」。
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    if (e.repeat || e.isComposing) return;
+    if (playerEl.hidden) return;
+    for (const id of ['pMakerPop', 'pInfoPop', 'pEpCard', 'dlModal', 'dlProgModal', 'seasonCard', 'libModal', 'shareModal']) {
+      const el = $(id);
+      if (el && !el.hidden) return; // 交给已有的 Escape 处理关闭该浮层
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    $('pClose').click();
+  }, true);
+
   // ---------- 网页全屏 ----------
   // 只把播放器卡片铺满浏览器视口，不调用 requestFullscreen()。
   // 原因：原生全屏会隐藏标签栏、且系统 Esc 直接退出全屏（我们的 Esc 还要
